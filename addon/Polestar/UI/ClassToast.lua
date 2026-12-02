@@ -17,7 +17,7 @@
 -- are the player's (Options > Alerts & toasts, UI/Looks/Toasts.lua), and so
 -- is where it goes (toasts.headsup.place: "above" the window, the default;
 -- "below" it, flipping above when the screen has no room below; or "free",
--- a spot of its own, toasts.headsup.pos, moved with Move frames) and its
+-- a spot of its own, toasts.headsup.pos, moved with Move frames or by dragging the card) and its
 -- compact style (toasts.headsup.compact, off by default: one line, its icon,
 -- its title and its action, the rest in a tooltip and a menu). The class
 -- quest card is one of the heads-ups this card carries (CT.ShowCard): the
@@ -514,6 +514,18 @@ end
 local function build()
 	f = newCard(ns.UIParent, "PolestarClassToast")
 	f:Hide()
+	f:SetMovable(true)
+	ns.DragWindow(f, f, {
+		locked = function() return ns.DragLocked() end,
+		onStop = function(self)
+			local p = ns.Get("toasts.headsup.pos")
+			local point = type(p) == "table" and type(p[1]) == "string" and p[1] or CT.FREE_AT[1]
+			local x, y = ns.PointOffsets(self, point)
+			ns.Set("toasts.headsup.place", "free")
+			ns.Set("toasts.headsup.pos", { point, floor(x + 0.5), floor(y + 0.5) })
+			CT.Place(false)
+		end,
+	})
 	CT.frame = f
 
 	local w = window()
@@ -542,6 +554,8 @@ local placedCovers -- Buttons.Covers() as CT.Place last read it (nil: it read no
 -- The room the card took above or below the edge it sits on, gap included,
 -- in the edge's units, as CT.Place last placed it (0: free or beside it).
 local placedRoom = 0
+-- The frame the card sat on as CT.Place last placed it (nil: free).
+local placedEdge
 local function sameCovers(a, b)
 	if #a ~= #b then return false end
 	for i = 1, #a do
@@ -793,16 +807,13 @@ function layout(f, width)
 	-- ("Open in Dungeons"), Later and its "stop these". When they don't all
 	-- fit in the card's width, Later and the rest start a row of their own,
 	-- and a button that still doesn't fit starts the next row. A heads-up
-	-- with nothing to do (m.noAct) starts with Later. A question with three
-	-- answers (m.answers: UI/Materials.lua's Mix, Gather and Buy) keeps its
-	-- third one (`off`) beside the others, before Later.
+	-- with nothing to do (m.noAct) starts with Later.
 	local act = (f.Act:IsShown() and f.Act) or (f.Open:IsShown() and f.Open) or (f.ShowMe:IsShown() and f.ShowMe) or nil
 	local row = { act }
 	local avail = width - 2 * PAD - stripe
 	if act then fitButton(act, avail) end
 	local total = act and act:GetWidth() or 0
-	local m = f.psModel
-	for _, b in ipairs(m and m.answers and { f.More, f.Off, f.Later } or { f.More, f.Later, f.Off }) do
+	for _, b in ipairs({ f.More, f.Later, f.Off }) do
 		if b:IsShown() then
 			fitButton(b, avail)
 			if #row > 0 then total = total + (row[#row] == act and 8 or 4) end
@@ -907,6 +918,12 @@ local function reach(o)
 end
 CT.Reach = reach
 
+-- The frame the card sits on: a skin's own (guideAnchor), else the window.
+local function anchorEdge(w)
+	local ran, own = Theme.SkinHookValue("guideAnchor")
+	return ran and type(own) == "table" and own.GetTop and own or w
+end
+
 -- The room between the card and the window's drawing.
 local GAP = 4
 
@@ -948,25 +965,29 @@ function CT.Place(animate)
 	if place == "free" then
 		local p = ns.Get("toasts.headsup.pos")
 		if type(p) ~= "table" or type(p[1]) ~= "string" then p = CT.FREE_AT end
-		CT.side, placedCovers, placedRoom = "free", nil, 0
+		CT.side, placedCovers, placedRoom, placedEdge = "free", nil, 0, nil
 		f:SetClampedToScreen(true)
 		Anim.Anchor(f, p[1], UIParent, p[1], tonumber(p[2]) or 0, tonumber(p[3]) or 0)
 		dy = 18
 	else
 		f:SetClampedToScreen(false)
 		-- A skin's own frame around the window (its cards above it: Skin API 2,
-		-- hooks.guideAnchor) is the edge the card sits on instead.
-		local ran, own = Theme.SkinHookValue("guideAnchor")
-		local edge = ran and type(own) == "table" and own.GetTop and own or w
+		-- hooks.guideAnchor) is the edge the card sits on instead; under the
+		-- window it is always the window's own foot. Under the skin's cards
+		-- the card lay on the window, behind it, its buttons out of reach
+		-- (#4212: Atlas's stack, the window near the screen's top).
+		local edge = anchorEdge(w)
+		placedEdge = edge
 		-- The gaps in the edge's units; the card's anchors take them in its own (k).
 		local r = reach(edge)
+		local rw = edge == w and r or reach(w)
 		-- The window's own parts past its edges (the edge tab style's tabs).
 		if edge == w then
 			r.top = math.max(r.top, tonumber(w.psTopReach) or 0)
-			r.bottom = math.max(r.bottom, tonumber(w.psBottomReach) or 0)
 		end
-		local gap = { above = r.top + GAP, below = r.bottom + GAP, left = r.left + GAP, right = r.right + GAP }
-		local top, bottom, left, right = edge:GetTop(), edge:GetBottom(), edge:GetLeft(), edge:GetRight()
+		local under = math.max(rw.bottom, tonumber(w.psBottomReach) or 0)
+		local gap = { above = r.top + GAP, below = under + GAP, left = r.left + GAP, right = r.right + GAP }
+		local top, bottom, left, right = edge:GetTop(), w:GetBottom(), edge:GetLeft(), edge:GetRight()
 		local s, us = w:GetEffectiveScale() or 1, UIParent:GetEffectiveScale() or 1
 		local sw, sh = UIParent:GetRight(), UIParent:GetTop()
 		local cw = f:GetWidth() * k
@@ -1019,7 +1040,7 @@ function CT.Place(animate)
 			Anim.Anchor(f, "BOTTOMLEFT", edge, "TOPLEFT", 0, g)
 			dy = -(h + g)
 		elseif side == "below" then
-			Anim.Anchor(f, "TOPLEFT", edge, "BOTTOMLEFT", 0, -g)
+			Anim.Anchor(f, "TOPLEFT", w, "BOTTOMLEFT", 0, -g)
 			dy = h + g
 		elseif side == "left" then
 			Anim.Anchor(f, "TOPRIGHT", edge, "TOPLEFT", -g, 0)
@@ -1040,6 +1061,16 @@ function CT.Place(animate)
 			Anim.To(f, "alpha", 0, 1, SLIDE, "out")
 		end
 	end
+end
+
+-- The window laid out again (GF.Layout): the skin's edge may have come or
+-- gone with it (Atlas's stack shows with its first card, hides with its
+-- last), where the window's size stayed. The card, still on the old edge,
+-- lay behind the stack's cards, its buttons under While you're here.
+function CT.Refit()
+	if not (f and f:IsShown() and CT.current and placedEdge) then return end
+	local w = window()
+	if w and anchorEdge(w) ~= placedEdge then CT.Place(false) end
 end
 
 -- The height the card takes above or below the window while it shows there,
@@ -1079,6 +1110,7 @@ function CT.CompactTip(c)
 	if m.badge then lines[#lines + 1] = { m.badge, Theme.Accent() } end
 	if m.giver then lines[#lines + 1] = m.giver end
 	if m.route then lines[#lines + 1] = m.route end
+	lines[#lines + 1] = ns.Get("ui.lockHud") and L["Shift-drag to move."] or L["Drag to move."]
 	W.Tooltip(c, CT.side == "below" and "ANCHOR_BOTTOM" or "ANCHOR_TOP", m.title or "", lines)
 end
 
