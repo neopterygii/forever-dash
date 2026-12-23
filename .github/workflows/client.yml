@@ -45,6 +45,8 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.name }})
+    # forever-dash: Windows only, so no Linux build here and no Mac build below.
+    if: github.repository != 'neopterygii/forever-dash'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -347,8 +349,8 @@ jobs:
   release:
     name: Sign and draft the release
     needs: [build, windows, macos]
-    # forever-dash: the skipped Mac build doesn't stop the release; every other build must pass.
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' || (github.repository == 'neopterygii/forever-dash' && needs.macos.result == 'skipped')) }}
+    # forever-dash: releases with Windows alone; the skipped Linux and Mac builds don't stop it.
+    if: ${{ !cancelled() && needs.windows.result == 'success' && ((needs.build.result == 'success' && needs.macos.result == 'success') || (github.repository == 'neopterygii/forever-dash' && needs.build.result == 'skipped' && needs.macos.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     environment: release

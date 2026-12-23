@@ -21,17 +21,17 @@ one() { # the one file matching a pattern, signed
 	jq -n --arg url "$base/$(basename "${f[0]}")" --rawfile sig "${f[0]}.sig" '{signature: $sig, url: $url}'
 }
 
-appimage="$(one '*_amd64.AppImage')"
-appimage_arm="$(one '*_aarch64.AppImage')"
-deb="$(one '*_amd64.deb')"
-deb_arm="$(one '*_arm64.deb')"
+# forever-dash builds the client for Windows only: its latest.json leaves the platforms without a file out.
+other() {
+	if [ "${GITHUB_REPOSITORY:-}" = neopterygii/forever-dash ] && ! compgen -G "$dir/$1" >/dev/null; then echo null; else one "$1"; fi
+}
+
+appimage="$(other '*_amd64.AppImage')"
+appimage_arm="$(other '*_aarch64.AppImage')"
+deb="$(other '*_amd64.deb')"
+deb_arm="$(other '*_arm64.deb')"
 msi="$(one '*_x64_*.msi')"
-# forever-dash builds no Mac app: its latest.json leaves the Mac entries out.
-if [ "${GITHUB_REPOSITORY:-}" = neopterygii/forever-dash ] && ! compgen -G "$dir/*.app.tar.gz" >/dev/null; then
-	mac=null
-else
-	mac="$(one '*.app.tar.gz')"
-fi
+mac="$(other '*.app.tar.gz')"
 
 jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 	--argjson appimage "$appimage" --argjson appimage_arm "$appimage_arm" \
