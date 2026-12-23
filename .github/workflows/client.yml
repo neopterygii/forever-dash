@@ -256,6 +256,8 @@ jobs:
   # Apple secrets (never the updater key) and runs only in the release environment.
   macos:
     name: Build (macOS, signed)
+    # forever-dash: no Mac build (GitHub often has no macOS runner free, which held back 1.0.7 and 1.0.8).
+    if: github.repository != 'neopterygii/forever-dash'
     runs-on: macos-latest
     timeout-minutes: 60
     environment: release
@@ -345,6 +347,8 @@ jobs:
   release:
     name: Sign and draft the release
     needs: [build, windows, macos]
+    # forever-dash: the skipped Mac build doesn't stop the release; every other build must pass.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' || (github.repository == 'neopterygii/forever-dash' && needs.macos.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     environment: release

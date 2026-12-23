@@ -26,15 +26,20 @@ appimage_arm="$(one '*_aarch64.AppImage')"
 deb="$(one '*_amd64.deb')"
 deb_arm="$(one '*_arm64.deb')"
 msi="$(one '*_x64_*.msi')"
-mac="$(one '*.app.tar.gz')"
+# forever-dash builds no Mac app: its latest.json leaves the Mac entries out.
+if [ "${GITHUB_REPOSITORY:-}" = neopterygii/forever-dash ] && ! compgen -G "$dir/*.app.tar.gz" >/dev/null; then
+	mac=null
+else
+	mac="$(one '*.app.tar.gz')"
+fi
 
 jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 	--argjson appimage "$appimage" --argjson appimage_arm "$appimage_arm" \
 	--argjson deb "$deb" --argjson deb_arm "$deb_arm" \
 	--argjson msi "$msi" --argjson mac "$mac" \
-	'{version: $version, notes: "", pub_date: $date, platforms: {
+	'{version: $version, notes: "", pub_date: $date, platforms: ({
 		"linux-x86_64": $appimage, "linux-x86_64-appimage": $appimage, "linux-x86_64-deb": $deb,
 		"linux-aarch64": $appimage_arm, "linux-aarch64-appimage": $appimage_arm, "linux-aarch64-deb": $deb_arm,
 		"windows-x86_64": $msi, "windows-x86_64-msi": $msi, "windows-x86_64-nsis": $msi,
 		"windows-aarch64": $msi, "windows-aarch64-msi": $msi, "windows-aarch64-nsis": $msi,
-		"darwin-aarch64": $mac, "darwin-x86_64": $mac, "darwin-aarch64-app": $mac, "darwin-x86_64-app": $mac}}'
+		"darwin-aarch64": $mac, "darwin-x86_64": $mac, "darwin-aarch64-app": $mac, "darwin-x86_64-app": $mac} | with_entries(select(.value != null)))}'
