@@ -1,6 +1,6 @@
 [package]
 name = "polestar-client"
-version = "1.0.7"
+version = "1.0.8"
 description = "Polestar Client: sends the Polestar Recorder's data to the Polestar project"
 authors = ["Polestar contributors"]
 license = "GPL-3.0-only"
